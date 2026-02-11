@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fluid DEX v2 Dynamic Fee Visualizer</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #0c1019;
+  --bg-card: #151a2b;
+  --bg-card-alt: #111725;
+  --ink: #e4e8f1;
+  --ink-light: #8892a8;
+  --ink-muted: #505c74;
+  --accent: #366FFF;
+  --accent-dark: #004FA5;
+  --accent-light: rgba(54,111,255,0.15);
+  --good: #34d399;
+  --good-bg: rgba(52,211,153,0.12);
+  --bad: #f87171;
+  --bad-bg: rgba(248,113,113,0.12);
+  --warn: #fbbf24;
+  --warn-bg: rgba(251,191,36,0.12);
+  --border: #232d45;
+  --region1: #34d399;
+  --region1-bg: rgba(52,211,153,0.12);
+  --region2: #fbbf24;
+  --region2-bg: rgba(251,191,36,0.12);
+  --region3: #f87171;
+  --region3-bg: rgba(248,113,113,0.12);
+  --font-heading: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-body: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'SF Mono', 'Fira Code', 'Cascadia Code', 'Consolas', monospace;
+  --shadow: 0 1px 4px rgba(0,0,0,0.3), 0 0 1px rgba(54,111,255,0.08);
+}
+
+html { font-size: 15px; }
+body {
+  font-family: var(--font-body);
+  color: var(--ink);
+  background: var(--bg);
+  background-image:
+    radial-gradient(ellipse at 20% 50%, rgba(54,111,255,0.06) 0%, transparent 60%),
+    radial-gradient(ellipse at 80% 20%, rgba(0,79,165,0.05) 0%, transparent 50%),
+    radial-gradient(ellipse at 50% 100%, rgba(100,50,180,0.04) 0%, transparent 50%);
+  min-height: 100vh;
+  line-height: 1.5;
+}
+
+.app { max-width: 1440px; margin: 0 auto; padding: 1rem 1.5rem 3rem; }
+
+header {
+  text-align: center;
+  padding: 1.2rem 0 0.8rem;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 1rem;
+}
+header h1 {
+  font-family: var(--font-heading);
+  font-size: 1.8rem;
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: -0.02em;
+}
+header p { font-size: 0.85rem; color: var(--ink-light); margin-top: 0.15rem; }
+header .kbd-hint { font-size: 0.7rem; color: var(--ink-muted); margin-top: 0.25rem; }
+header .kbd-hint kbd {
+  display: inline-block; padding: 0.05rem 0.35rem;
+  border: 1px solid var(--border); border-radius: 3px;
+  background: var(--bg-card-alt); font-family: var(--font-mono); font-size: 0.65rem;
+}
+
+/* ── Parameters Bar (compact horizontal) ──────── */
+.params-bar {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.6rem 1rem;
+  box-shadow: var(--shadow);
+  margin-bottom: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 1.1rem;
+  flex-wrap: wrap;
+}
+.params-bar .bar-title {
+  font-family: var(--font-heading);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--ink-light);
+  white-space: nowrap;
+}
+.param-inline {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  position: relative;
+}
+.param-inline label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.param-inline input[type="number"] {
+  width: 68px;
+  padding: 0.25rem 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--ink);
+  background: var(--bg-card-alt);
+  text-align: right;
+  transition: border-color 0.15s;
+}
+.param-inline input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(54,111,255,0.2);
+}
+.param-inline .unit {
+  font-size: 0.65rem;
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+}
+/* ? tooltip */
+.help-trigger {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 16px; height: 16px;
+  border-radius: 50%;
+  background: var(--border);
+  color: var(--ink-light);
+  font-size: 0.6rem;
+  font-weight: 700;
+  cursor: help;
+  position: relative;
+  flex-shrink: 0;
+}
+.help-trigger:hover { background: var(--accent); color: #fff; }
+.help-trigger .tooltip {
+  display: none;
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: #1e2640;
+  color: #d0d6e4;
+  border: 1px solid var(--border);
+  font-size: 0.7rem;
+  font-weight: 400;
+  font-family: var(--font-body);
+  padding: 0.4rem 0.6rem;
+  border-radius: 6px;
+  white-space: nowrap;
+  max-width: 260px;
+  white-space: normal;
+  line-height: 1.35;
+  z-index: 100;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+  pointer-events: none;
+}
+.help-trigger .tooltip::before {
+  content: '';
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 5px solid transparent;
+  border-bottom-color: #1e2640;
+}
+.help-trigger:hover .tooltip { display: block; }
+
+/* ── Metrics Grid ─────────────────────────────── */
+.metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 0.55rem;
+  margin-bottom: 1rem;
+}
+.metric {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.5rem 0.7rem;
+  box-shadow: var(--shadow);
+}
+.metric .label {
+  font-size: 0.62rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
+  font-weight: 600;
+  margin-bottom: 0.1rem;
+}
+.metric .value {
+  font-family: var(--font-mono);
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+.metric .sub { font-size: 0.65rem; color: var(--ink-light); margin-top: 0.05rem; }
+.metric .value.positive { color: var(--good); }
+.metric .value.negative { color: var(--bad); }
+.metric .value.neutral { color: var(--warn); }
+
+/* ── Chart + Swaps Row ────────────────────────── */
+.chart-swaps-row {
+  display: grid;
+  grid-template-columns: 1fr 260px;
+  gap: 1rem;
+  margin-bottom: 1rem;
+  align-items: start;
+}
+
+.chart-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.85rem 1rem;
+  box-shadow: var(--shadow);
+}
+.chart-card h3 {
+  font-family: var(--font-heading);
+  font-size: 0.95rem;
+  margin-bottom: 0.35rem;
+  color: var(--ink);
+}
+.chart-card .chart-subtitle {
+  font-size: 0.68rem;
+  color: var(--ink-light);
+  margin-top: -0.2rem;
+  margin-bottom: 0.4rem;
+}
+.chart-card svg { width: 100%; height: auto; display: block; }
+
+.legend {
+  display: flex; gap: 0.8rem; flex-wrap: wrap;
+  margin-top: 0.4rem; justify-content: center;
+}
+.legend-item { display: flex; align-items: center; gap: 0.25rem; font-size: 0.65rem; color: var(--ink-light); }
+.legend-swatch { width: 12px; height: 12px; border-radius: 3px; }
+
+/* ── Swap Sidebar (right of chart) ────────────── */
+.swap-sidebar {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.7rem 0.8rem;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+}
+.swap-sidebar h3 {
+  font-family: var(--font-heading);
+  font-size: 0.9rem;
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+  color: var(--ink);
+}
+
+.swap-list { display: flex; flex-direction: column; gap: 0.35rem; flex: 1; }
+
+.swap-item {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 0.4rem;
+  align-items: center;
+  padding: 0.35rem 0.5rem;
+  border-radius: 7px;
+  border: 1.5px solid transparent;
+  cursor: pointer;
+  transition: all 0.15s;
+  background: var(--bg-card-alt);
+}
+.swap-item:hover { border-color: var(--border); }
+.swap-item.active {
+  border-color: var(--accent);
+  background: var(--accent-light);
+  box-shadow: 0 0 0 2px rgba(54,111,255,0.12);
+}
+.swap-item.future { opacity: 0.4; }
+.swap-item.completed { opacity: 0.7; }
+
+.swap-num {
+  font-family: var(--font-mono);
+  font-size: 0.62rem; font-weight: 700;
+  background: var(--ink-muted); color: #fff;
+  width: 19px; height: 19px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+}
+.swap-item.active .swap-num { background: var(--accent); }
+.swap-item.completed .swap-num { background: var(--good); }
+
+.swap-info { font-size: 0.72rem; line-height: 1.3; min-width: 0; }
+.swap-info .direction { font-weight: 700; font-family: var(--font-mono); font-size: 0.67rem; }
+.swap-info .direction.buy { color: var(--good); }
+.swap-info .direction.sell { color: var(--bad); }
+.swap-info .direction.wait { color: var(--warn); }
+.swap-info .price-move {
+  font-family: var(--font-mono); font-size: 0.68rem; color: var(--ink-light);
+}
+
+.swap-gap {
+  font-family: var(--font-mono); font-size: 0.62rem;
+  color: var(--ink-muted); text-align: right; white-space: nowrap;
+}
+.trade-type {
+  display: inline-block; font-family: var(--font-mono);
+  font-size: 0.55rem; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.04em; padding: 0.06rem 0.3rem; border-radius: 3px;
+  margin-left: 0.2rem; vertical-align: middle;
+}
+.trade-type.arb { background: var(--bad-bg); color: var(--bad); }
+.trade-type.retail { background: var(--good-bg); color: var(--good); }
+.trade-type.none { background: var(--warn-bg); color: var(--warn); }
+
+.swap-edit {
+  display: grid; grid-template-columns: 1fr 1fr;
+  gap: 0.3rem; margin-top: 0.3rem;
+}
+.swap-edit input {
+  padding: 0.2rem 0.3rem;
+  border: 1px solid var(--border); border-radius: 4px;
+  font-family: var(--font-mono); font-size: 0.7rem;
+  width: 100%; background: var(--bg-card);
+}
+.swap-edit input:focus { outline: none; border-color: var(--accent); }
+.swap-edit label { font-size: 0.58rem; color: var(--ink-muted); display: block; margin-bottom: 0.05rem; }
+
+/* Controls */
+.controls {
+  display: flex; gap: 0.4rem;
+  justify-content: center;
+  padding: 0.6rem 0 0.1rem;
+  border-top: 1px solid var(--border);
+  margin-top: 0.5rem;
+}
+.btn {
+  padding: 0.4rem 0.9rem;
+  border: 1.5px solid var(--border); border-radius: 7px;
+  background: var(--bg-card); color: var(--ink);
+  font-family: var(--font-body); font-size: 0.75rem; font-weight: 600;
+  cursor: pointer; transition: all 0.15s;
+  display: flex; align-items: center; gap: 0.2rem;
+}
+.btn:hover { border-color: var(--accent); color: var(--accent); }
+.btn:active { transform: scale(0.97); }
+.btn.primary { background: var(--accent); color: white; border-color: var(--accent); }
+.btn.primary:hover { background: #2a5cd9; }
+.btn:disabled { opacity: 0.3; cursor: not-allowed; }
+.btn:disabled:hover { border-color: var(--border); color: var(--ink); }
+.btn .arrow { font-size: 0.9rem; line-height: 1; }
+
+/* ── Computation Detail ───────────────────────── */
+.computation {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.85rem 1rem;
+  box-shadow: var(--shadow);
+  margin-bottom: 1rem;
+}
+.computation h3 {
+  font-family: var(--font-heading);
+  font-size: 0.95rem;
+  margin-bottom: 0.55rem;
+}
+.comp-step {
+  margin-bottom: 0.6rem;
+  padding: 0.5rem 0.65rem;
+  background: var(--bg-card-alt);
+  border-radius: 7px;
+  border-left: 3px solid var(--border);
+}
+.comp-step.highlight { border-left-color: var(--accent); }
+.comp-step h4 {
+  font-family: var(--font-mono); font-size: 0.74rem;
+  font-weight: 700; color: var(--accent); margin-bottom: 0.25rem;
+}
+.comp-step .formula {
+  font-family: var(--font-mono); font-size: 0.72rem; color: var(--ink);
+  background: rgba(0,0,0,0.25);
+  padding: 0.25rem 0.45rem; border-radius: 4px;
+  margin: 0.25rem 0; overflow-x: auto; white-space: nowrap;
+}
+.comp-step .result { font-size: 0.74rem; color: var(--ink-light); margin-top: 0.15rem; }
+.comp-step .result strong { color: var(--ink); }
+.comp-step .tag {
+  display: inline-block; font-family: var(--font-mono);
+  font-size: 0.62rem; font-weight: 700;
+  padding: 0.08rem 0.35rem; border-radius: 4px; margin-left: 0.2rem;
+}
+.tag.case1 { background: var(--good-bg); color: var(--good); }
+.tag.case2 { background: var(--warn-bg); color: var(--warn); }
+.tag.case3 { background: var(--bad-bg); color: var(--bad); }
+.tag.case4 { background: var(--accent-light); color: var(--accent); }
+.tag.region1 { background: var(--good-bg); color: var(--region1); }
+.tag.region2 { background: var(--warn-bg); color: var(--region2); }
+.tag.region3 { background: var(--bad-bg); color: var(--region3); }
+
+.initial-msg {
+  text-align: center; padding: 1.5rem;
+  color: var(--ink-light); font-style: italic;
+}
+.initial-msg strong { color: var(--ink); font-style: normal; }
+
+/* ── Evolution Grid ───────────────────────────── */
+.evolution-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+/* ── SVG ──────────────────────────────────────── */
+svg text { font-family: var(--font-mono); }
+svg .axis-label { font-size: 11px; fill: var(--ink-muted); }
+svg .axis-title { font-size: 11px; fill: var(--ink-light); font-weight: 600; }
+svg .tick-label { font-size: 10px; fill: var(--ink-light); }
+svg .annotation { font-size: 10px; font-weight: 600; }
+svg .grid-line { stroke: var(--border); stroke-width: 0.5; stroke-dasharray: 3,3; }
+
+/* ── Responsive ───────────────────────────────── */
+@media (max-width: 1100px) {
+  .chart-swaps-row { grid-template-columns: 1fr 220px; }
+}
+@media (max-width: 900px) {
+  .chart-swaps-row { grid-template-columns: 1fr; }
+  .metrics-grid { grid-template-columns: repeat(3, 1fr); }
+  .evolution-grid { grid-template-columns: 1fr; }
+  .params-bar { gap: 0.6rem; }
+  .param-inline input[type="number"] { width: 58px; }
+}
+@media (max-width: 600px) {
+  .metrics-grid { grid-template-columns: repeat(2, 1fr); }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Fluid DEX v2 Dynamic Fee Visualizer</h1>
+    <div class="kbd-hint">Navigate: <kbd>&larr;</kbd> <kbd>&rarr;</kbd> arrows or click swaps &middot; <kbd>R</kbd> to reset</div>
+  </header>
+
+  <!-- Compact Parameters Bar -->
+  <div class="params-bar">
+    <span class="bar-title">Parameters</span>
+    <div class="param-inline">
+      <label for="minFee">Min Fee</label>
+      <input type="number" id="minFee" value="5" min="1" max="500" step="1">
+      <span class="unit">bps</span>
+      <span class="help-trigger">?<span class="tooltip">Floor fee for trades near equilibrium. Counterflow (trades toward fair value) always pays this minimum rate.</span></span>
+    </div>
+    <div class="param-inline">
+      <label for="maxFee">Max Fee</label>
+      <input type="number" id="maxFee" value="100" min="5" max="5000" step="5">
+      <span class="unit">bps</span>
+      <span class="help-trigger">?<span class="tooltip">Ceiling fee for trades pushing far from equilibrium. No trade ever pays more than this.</span></span>
+    </div>
+    <div class="param-inline">
+      <label for="divFactor">Div Factor</label>
+      <input type="number" id="divFactor" value="10" min="1" max="100" step="1">
+      <span class="unit">&times;</span>
+      <span class="help-trigger">?<span class="tooltip">Controls width of the cheap zone around fair value. Kink distance = fee &times; divFactor. Higher = wider minFee region before fees ramp up.</span></span>
+    </div>
+    <div class="param-inline">
+      <label for="maxDecayTime">Decay</label>
+      <input type="number" id="maxDecayTime" value="600" min="10" max="7200" step="10">
+      <span class="unit">s</span>
+      <span class="help-trigger">?<span class="tooltip">Max seconds until trading pressure is fully forgotten. The system linearly decays net price impact to zero over this period.</span></span>
+    </div>
+    <div class="param-inline">
+      <label for="initialPrice">Price</label>
+      <input type="number" id="initialPrice" value="2000" min="1" max="100000" step="1">
+      <span class="unit">USDC</span>
+      <span class="help-trigger">?<span class="tooltip">Starting market price (USDC per ETH) when the pool initializes. This is the equilibrium price at t=0.</span></span>
+    </div>
+  </div>
+
+  <!-- Metrics -->
+  <div class="metrics-grid" id="metrics-grid"></div>
+
+  <!-- Chart + Swaps side by side -->
+  <div class="chart-swaps-row">
+    <div class="chart-card">
+      <h3>Fee Landscape</h3>
+      <p class="chart-subtitle">Piecewise fee curve around the zero-impact price. Thick segments show regions the current swap crosses.</p>
+      <svg id="fee-chart" viewBox="0 0 750 320"></svg>
+      <div class="legend">
+        <div class="legend-item"><div class="legend-swatch" style="background:var(--region1-bg);border:1.5px solid var(--region1)"></div>Region 1: minFee</div>
+        <div class="legend-item"><div class="legend-swatch" style="background:var(--region2-bg);border:1.5px solid var(--region2)"></div>Region 2: dynamic</div>
+        <div class="legend-item"><div class="legend-swatch" style="background:var(--region3-bg);border:1.5px solid var(--region3)"></div>Region 3: maxFee</div>
+        <div class="legend-item"><div class="legend-swatch" style="background:var(--accent);border-radius:50%"></div>Swap path</div>
+      </div>
+    </div>
+
+    <div class="swap-sidebar">
+      <h3>Swap Sequence</h3>
+      <div class="swap-list" id="swap-list"></div>
+      <div class="controls">
+        <button class="btn" id="btn-prev" disabled><span class="arrow">&larr;</span> Prev</button>
+        <button class="btn" id="btn-reset">Reset</button>
+        <button class="btn primary" id="btn-next">Next <span class="arrow">&rarr;</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Computation Detail -->
+  <div class="computation" id="computation"></div>
+
+  <!-- Evolution Charts -->
+  <div class="evolution-grid">
+    <div class="chart-card">
+      <h3>Net Price Impact</h3>
+      <p class="chart-subtitle">Directional pressure (ppm). Positive = upward, negative = downward.</p>
+      <svg id="impact-chart" viewBox="0 0 380 200"></svg>
+    </div>
+    <div class="chart-card">
+      <h3>Decay Timer</h3>
+      <p class="chart-subtitle">Seconds remaining until pressure is fully forgotten.</p>
+      <svg id="decay-chart" viewBox="0 0 380 200"></svg>
+    </div>
+    <div class="chart-card">
+      <h3>Avg Fee Charged</h3>
+      <p class="chart-subtitle">Weighted average fee across regions per swap (bps).</p>
+      <svg id="fee-history-chart" viewBox="0 0 380 200"></svg>
+    </div>
+    <div class="chart-card">
+      <h3>Price Evolution</h3>
+      <p class="chart-subtitle">Market price vs. zero-impact (estimated fair value).</p>
+      <svg id="price-chart" viewBox="0 0 380 200"></svg>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ════════════════════════════════════════════════
+   DATA MODEL
+   ════════════════════════════════════════════════ */
+
+const DEFAULT_SWAPS = [
+  { endPrice: 2010, timeDelta: 0,   label: 'Retail buy (uninformed)', tradeType: 'retail' },
+  { endPrice: 2035, timeDelta: 30,  label: 'Arb buy — CEX moved to 2040', tradeType: 'arb' },
+  { endPrice: 2020, timeDelta: 60,  label: 'Retail sell (counterflow)', tradeType: 'retail' },
+  { endPrice: 1975, timeDelta: 20,  label: 'Arb sell — CEX crashed to 1970', tradeType: 'arb' },
+  { endPrice: 1985, timeDelta: 300, label: 'Retail buy after 5 min', tradeType: 'retail' },
+  { endPrice: 1985, timeDelta: 600, label: 'Wait — full decay', tradeType: 'none' },
+];
+
+let config = { minFee: 5, maxFee: 100, divFactor: 10, maxDecayTime: 600, initialPrice: 2000 };
+let swaps = DEFAULT_SWAPS.map(s => ({ ...s }));
+let currentStep = -1;
+let allSteps = [];
+
+function bpsToPpm(bps) { return bps * 100; }
+
+function computeAllSteps() {
+  const minFeePpm = bpsToPpm(config.minFee);
+  const maxFeePpm = bpsToPpm(config.maxFee);
+  const divF = config.divFactor;
+  const maxDecay = config.maxDecayTime;
+  const minKinkDist = minFeePpm * divF;
+  const maxKinkDist = maxFeePpm * divF;
+
+  let state = { price: config.initialPrice, netPriceImpact: 0, decayTimeRemaining: 0, absoluteTime: 0 };
+  const z0 = state.price;
+
+  allSteps = [{
+    index: -1, label: 'Initial State', type: 'init',
+    price: state.price, startPrice: state.price, endPrice: state.price,
+    netPriceImpact: 0, decayTimeRemaining: 0, absoluteTime: 0,
+    zeroPriceImpactPrice: z0,
+    minFeeKinkBuy: z0*(1e6+minKinkDist)/1e6, maxFeeKinkBuy: z0*(1e6+maxKinkDist)/1e6,
+    minFeeKinkSell: z0*(1e6-Math.min(minKinkDist,999999))/1e6,
+    maxFeeKinkSell: z0*(1e6-Math.min(maxKinkDist,999999))/1e6,
+    feeSegments: [], avgFee: 0, decayTimerCase: null,
+    preSwapNetImpact: 0, preSwapDecayRemaining: 0, finalNetPriceImpact: 0, timeDelta: 0,
+  }];
+
+  for (let i = 0; i < swaps.length; i++) {
+    const swap = swaps[i];
+    const startPrice = state.price;
+    const endPrice = swap.endPrice;
+    const timeDelta = swap.timeDelta;
+    const isWait = (endPrice === startPrice);
+    state.absoluteTime += timeDelta;
+
+    let preNI, preDR;
+    if (state.decayTimeRemaining <= 0 || timeDelta >= state.decayTimeRemaining) {
+      preNI = 0; preDR = 0;
+    } else if (timeDelta > 0) {
+      preNI = state.netPriceImpact * (state.decayTimeRemaining - timeDelta) / state.decayTimeRemaining;
+      preDR = state.decayTimeRemaining - timeDelta;
+    } else {
+      preNI = state.netPriceImpact; preDR = state.decayTimeRemaining;
+    }
+
+    const denom = 1e6 + preNI;
+    const zeroIP = denom > 0 ? startPrice * 1e6 / denom : startPrice;
+    const mkb = zeroIP*(1e6+minKinkDist)/1e6;
+    const Mkb = zeroIP*(1e6+maxKinkDist)/1e6;
+    const mks = zeroIP*(1e6-Math.min(minKinkDist,999999))/1e6;
+    const Mks = zeroIP*(1e6-Math.min(maxKinkDist,999999))/1e6;
+
+    const isBuy = endPrice > startPrice;
+    let segs = [];
+    if (!isWait) {
+      if (isBuy) {
+        if (startPrice < mkb) { const e = Math.min(endPrice, mkb); segs.push({from:startPrice,to:e,fee:minFeePpm,region:1}); }
+        const ds = Math.max(startPrice, mkb), de = Math.min(endPrice, Mkb);
+        if (ds < de) {
+          const pm = (ds+de)/2;
+          const mi = Math.abs(pm-zeroIP)*1e6/zeroIP;
+          const df = Math.min(Math.floor((mi+1)/divF)+1, maxFeePpm);
+          segs.push({from:ds,to:de,fee:df,region:2});
+        }
+        const ms = Math.max(startPrice, Mkb);
+        if (ms < endPrice) segs.push({from:ms,to:endPrice,fee:maxFeePpm,region:3});
+      } else {
+        if (startPrice > mks) { const e = Math.max(endPrice, mks); segs.push({from:startPrice,to:e,fee:minFeePpm,region:1}); }
+        const ds = Math.min(startPrice, mks), de = Math.max(endPrice, Mks);
+        if (ds > de) {
+          const pm = (ds+de)/2;
+          const mi = Math.abs(pm-zeroIP)*1e6/zeroIP;
+          const df = Math.min(Math.floor((mi+1)/divF)+1, maxFeePpm);
+          segs.push({from:ds,to:de,fee:df,region:2});
+        }
+        const ms = Math.min(startPrice, Mks);
+        if (ms > endPrice) segs.push({from:ms,to:endPrice,fee:maxFeePpm,region:3});
+      }
+    }
+
+    const totalMove = Math.abs(endPrice-startPrice);
+    let avgFee = 0;
+    if (totalMove>0 && segs.length>0) {
+      let w=0; for(const s of segs) w+=s.fee*Math.abs(s.to-s.from);
+      avgFee = w/totalMove;
+    }
+
+    let finalNI = isWait ? preNI : (endPrice-zeroIP)*1e6/zeroIP;
+    let newDT, dtCase;
+    if (isWait) { newDT=preDR; dtCase=0; }
+    else if (Math.abs(finalNI)<0.5) { newDT=0; dtCase=1; }
+    else if (Math.abs(preNI)<0.5) { newDT=maxDecay; dtCase=2; }
+    else if ((finalNI>0&&preNI<0)||(finalNI<0&&preNI>0)) { newDT=maxDecay; dtCase=3; }
+    else {
+      newDT=Math.round(preDR*Math.abs(finalNI)/Math.abs(preNI));
+      if(newDT>maxDecay) newDT=maxDecay;
+      dtCase=4;
+    }
+
+    state.price=endPrice; state.netPriceImpact=finalNI; state.decayTimeRemaining=newDT;
+
+    allSteps.push({
+      index:i, label:swap.label, tradeType:swap.tradeType||'none',
+      type: isWait?'wait':(isBuy?'buy':'sell'),
+      startPrice, endPrice, price:endPrice, timeDelta, isBuy, isWait,
+      preSwapNetImpact:preNI, preSwapDecayRemaining:preDR,
+      zeroPriceImpactPrice:zeroIP,
+      minFeeKinkBuy:mkb, maxFeeKinkBuy:Mkb, minFeeKinkSell:mks, maxFeeKinkSell:Mks,
+      feeSegments:segs, avgFee, finalNetPriceImpact:finalNI,
+      netPriceImpact:state.netPriceImpact,
+      decayTimeRemaining:newDT, decayTimerCase:dtCase,
+      absoluteTime:state.absoluteTime,
+    });
+  }
+}
+
+/* ════════════════════════════════════════════════
+   RENDERING
+   ════════════════════════════════════════════════ */
+
+function fmt(n,d=2){return Number(n).toFixed(d);}
+function fmtPpm(p){return fmt(p/100,1)+' bps';}
+function fmtSign(n){return n>=0?'+'+fmt(n,0):fmt(n,0);}
+function esc(s){const d=document.createElement('div');d.textContent=s;return d.innerHTML;}
+
+function renderSwapList(){
+  const list=document.getElementById('swap-list');
+  list.innerHTML='';
+  swaps.forEach((swap,i)=>{
+    const isActive=currentStep===i, isComp=currentStep>i, isFut=currentStep<i;
+    const prev=i===0?config.initialPrice:swaps[i-1].endPrice;
+    const isW=swap.endPrice===prev, isB=swap.endPrice>prev;
+    const dir=isW?'wait':(isB?'buy':'sell');
+    const dl=isW?'WAIT':(isB?'BUY':'SELL');
+    const it=document.createElement('div');
+    it.className='swap-item'+(isActive?' active':'')+(isComp?' completed':'')+(isFut?' future':'');
+    it.onclick=()=>{currentStep=i;render();};
+    const tt=swap.tradeType||'none';
+    const ttLabel=tt==='arb'?'ARB':(tt==='retail'?'RETAIL':'WAIT');
+    it.innerHTML=`
+      <div class="swap-num">${i+1}</div>
+      <div class="swap-info">
+        <span class="direction ${dir}">${dl}</span><span class="trade-type ${tt}">${ttLabel}</span>
+        <span class="price-move">${isW?'No trade':fmt(prev,0)+' &rarr; '+fmt(swap.endPrice,0)}</span>
+        ${isActive?`<div class="swap-edit">
+          <div><label>End Price</label><input type="number" value="${swap.endPrice}" data-idx="${i}" data-field="endPrice" step="1"></div>
+          <div><label>Gap (s)</label><input type="number" value="${swap.timeDelta}" data-idx="${i}" data-field="timeDelta" step="1" min="0"></div>
+        </div>`:''}
+      </div>
+      <div class="swap-gap">${swap.timeDelta>0?'+'+swap.timeDelta+'s':'t=0'}</div>`;
+    list.appendChild(it);
+  });
+  list.querySelectorAll('.swap-edit input').forEach(inp=>{
+    inp.addEventListener('change',e=>{
+      swaps[parseInt(e.target.dataset.idx)][e.target.dataset.field]=parseFloat(e.target.value);
+      computeAllSteps();render();
+    });
+    inp.addEventListener('click',e=>e.stopPropagation());
+  });
+}
+
+function renderMetrics(){
+  const g=document.getElementById('metrics-grid');
+  const s=allSteps[currentStep+1];
+  const ic=s.netPriceImpact>50?'positive':(s.netPriceImpact<-50?'negative':'neutral');
+  const ip=(s.netPriceImpact/1e4).toFixed(3);
+  g.innerHTML=`
+    <div class="metric"><div class="label">Current Price</div><div class="value">${fmt(s.price,2)}</div><div class="sub">USDC/ETH</div></div>
+    <div class="metric"><div class="label">Zero-Impact Price</div><div class="value">${fmt(s.zeroPriceImpactPrice,2)}</div><div class="sub">Fair value est.</div></div>
+    <div class="metric"><div class="label">Net Impact</div><div class="value ${ic}">${fmtSign(Math.round(s.netPriceImpact))}</div><div class="sub">${ip}% ${s.netPriceImpact>50?'up':(s.netPriceImpact<-50?'down':'flat')}</div></div>
+    <div class="metric"><div class="label">Decay Timer</div><div class="value">${Math.round(s.decayTimeRemaining)}s</div><div class="sub">of ${config.maxDecayTime}s</div></div>
+    <div class="metric"><div class="label">Avg Fee</div><div class="value">${s.type==='init'?'&mdash;':fmtPpm(s.avgFee)}</div><div class="sub">${s.feeSegments.length} region(s)</div></div>
+    <div class="metric"><div class="label">Step</div><div class="value">${s.type==='init'?'Init':'#'+(s.index+1)}</div><div class="sub">${esc(s.label)}</div></div>`;
+}
+
+function renderFeeLandscape(){
+  const svg=document.getElementById('fee-chart');
+  const s=allSteps[currentStep+1];
+  const W=750,H=320,m={top:25,right:35,bottom:45,left:55};
+  const pw=W-m.left-m.right,ph=H-m.top-m.bottom;
+  const zIP=s.zeroPriceImpactPrice;
+  const pad=Math.max(config.maxFee*config.divFactor/1e4*1.4,0.02);
+  const pMin=zIP*(1-pad),pMax=zIP*(1+pad);
+  const mfp=bpsToPpm(config.minFee),Mfp=bpsToPpm(config.maxFee);
+  const fMax=Mfp*1.3;
+  const px=p=>m.left+(p-pMin)/(pMax-pMin)*pw;
+  const py=f=>m.top+ph-(f/fMax*ph);
+
+  const pts=[
+    {x:px(pMin),y:py(Mfp)},
+    {x:px(Math.max(s.maxFeeKinkSell,pMin)),y:py(Mfp)},
+    {x:px(Math.max(s.minFeeKinkSell,pMin)),y:py(mfp)},
+    {x:px(zIP),y:py(mfp)},
+    {x:px(Math.min(s.minFeeKinkBuy,pMax)),y:py(mfp)},
+    {x:px(Math.min(s.maxFeeKinkBuy,pMax)),y:py(Mfp)},
+    {x:px(pMax),y:py(Mfp)},
+  ];
+  const cp=pts.map((p,i)=>(i===0?'M':'L')+p.x.toFixed(1)+','+p.y.toFixed(1)).join(' ');
+
+  function rF(l,r,tl,tr){
+    const x1=px(Math.max(l,pMin)),x2=px(Math.min(r,pMax)),y1=py(tl),y2=py(tr),yb=py(0);
+    if(x2<=x1)return '';
+    return `M${x1.toFixed(1)},${y1.toFixed(1)} L${x2.toFixed(1)},${y2.toFixed(1)} L${x2.toFixed(1)},${yb.toFixed(1)} L${x1.toFixed(1)},${yb.toFixed(1)} Z`;
+  }
+  let rSvg='';
+  const paths=[[pMin,s.maxFeeKinkSell,Mfp,Mfp,'3'],[s.maxFeeKinkSell,s.minFeeKinkSell,Mfp,mfp,'2'],[s.minFeeKinkSell,s.minFeeKinkBuy,mfp,mfp,'1'],[s.minFeeKinkBuy,s.maxFeeKinkBuy,mfp,Mfp,'2'],[s.maxFeeKinkBuy,pMax,Mfp,Mfp,'3']];
+  for(const[l,r,tl,tr,rn] of paths){const d=rF(l,r,tl,tr);if(d)rSvg+=`<path d="${d}" fill="var(--region${rn}-bg)"/>`;}
+
+  let swSvg='';
+  if(s.type!=='init'&&!s.isWait&&s.feeSegments.length>0){
+    for(const seg of s.feeSegments){
+      const x1=px(seg.from),x2=px(seg.to),yf=py(seg.fee);
+      const c=seg.region===1?'var(--region1)':seg.region===2?'var(--region2)':'var(--region3)';
+      swSvg+=`<line x1="${x1.toFixed(1)}" y1="${yf.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${yf.toFixed(1)}" stroke="${c}" stroke-width="5" stroke-linecap="round" opacity="0.85"/>`;
+    }
+    const fs=s.feeSegments[0];
+    swSvg+=`<circle cx="${px(fs.from).toFixed(1)}" cy="${py(fs.fee).toFixed(1)}" r="5" fill="var(--accent)"/>`;
+    const ls=s.feeSegments[s.feeSegments.length-1];
+    const ex=px(ls.to),ey=py(ls.fee),dr=s.isBuy?1:-1;
+    swSvg+=`<polygon points="${(ex+dr*6).toFixed(1)},${(ey-6).toFixed(1)} ${(ex+dr*6).toFixed(1)},${(ey+6).toFixed(1)} ${(ex+dr*14).toFixed(1)},${ey.toFixed(1)}" fill="var(--accent)" opacity="0.85"/>`;
+  }
+
+  let gSvg='';
+  {
+    // Generate y-axis ticks with minimum spacing to avoid overlap
+    const bpsMax=Math.ceil(fMax/100);
+    const niceStep=bpsMax<=20?5:bpsMax<=50?10:bpsMax<=200?25:50;
+    const tickCandidates=new Set([0,mfp,Mfp]);
+    for(let b=0;b<=bpsMax;b+=niceStep) tickCandidates.add(b*100);
+    const sorted=[...tickCandidates].sort((a,b)=>a-b);
+    // Filter: prioritize important ticks (0, minFee, maxFee), skip others if too close
+    const important=new Set([0,mfp,Mfp]);
+    const minGap=18;
+    let placed=[];
+    // First pass: place important ticks
+    for(const t of sorted) if(important.has(t)) placed.push(t);
+    // Second pass: add non-important ticks if they have enough space
+    for(const t of sorted){
+      if(important.has(t)) continue;
+      const y=py(t);
+      if(placed.every(p=>Math.abs(py(p)-y)>=minGap)) placed.push(t);
+    }
+    placed.sort((a,b)=>a-b);
+    for(const f of placed){
+      const y=py(f);
+      gSvg+=`<line x1="${m.left}" y1="${y.toFixed(1)}" x2="${W-m.right}" y2="${y.toFixed(1)}" class="grid-line"/>`;
+      const lbl=f%100===0?(f/100).toFixed(0):(f/100).toFixed(1);
+      const imp=f===mfp||f===Mfp;
+      gSvg+=`<text x="${m.left-6}" y="${(y+3).toFixed(1)}" class="tick-label" text-anchor="end"${imp?' style="font-weight:600;fill:var(--ink-light)"':''}>${lbl}</text>`;
+    }
+    // Show avg fee charged on y-axis for current swap
+    if(s.type!=='init'&&!s.isWait&&s.avgFee>0){
+      const af=s.avgFee;
+      const yf=py(af);
+      const afLbl=(af/100).toFixed(1);
+      // Only show label if it doesn't overlap existing ticks
+      const hasSpace=placed.every(p=>Math.abs(py(p)-yf)>=14);
+      gSvg+=`<line x1="${m.left}" y1="${yf.toFixed(1)}" x2="${W-m.right}" y2="${yf.toFixed(1)}" stroke="var(--accent)" stroke-width="1" stroke-dasharray="4,3" opacity="0.5"/>`;
+      // Label sitting on the line with background for readability
+      const tagX=W-m.right-60,tagW=52,tagH=16;
+      gSvg+=`<rect x="${tagX}" y="${(yf-tagH/2).toFixed(1)}" width="${tagW}" height="${tagH}" rx="3" fill="var(--accent)"/>`;
+      gSvg+=`<text x="${(tagX+tagW/2).toFixed(1)}" y="${(yf+4).toFixed(1)}" text-anchor="middle" style="font-size:10px;font-weight:700;fill:#fff;font-family:var(--font-mono)">${afLbl} bps</text>`;
+    }
+  }
+
+  // Vertical kink lines + labels — priority-based placement to avoid overlap
+  // priority: 3=zero impact (most important), 2=maxKink, 1=minKink
+  const vL=[[s.maxFeeKinkSell,'maxKink(sell)','2,3',0.3,2],[s.minFeeKinkSell,'minKink(sell)','2,3',0.3,1],[zIP,'Zero Impact','6,3',0.55,3],[s.minFeeKinkBuy,'minKink(buy)','2,3',0.3,1],[s.maxFeeKinkBuy,'maxKink(buy)','2,3',0.3,2]];
+  let vSvg='';
+  const minXGap=52;
+  const labelSlots=[];
+  // Sort by priority descending so important labels get placed first
+  const sorted=[...vL].sort((a,b)=>b[4]-a[4]);
+  for(const[p,l,d,o,pri] of sorted){
+    const x=px(p);
+    if(x<=m.left+5||x>=W-m.right-5) continue;
+    // Always draw the vertical dashed line
+    vSvg+=`<line x1="${x.toFixed(1)}" y1="${m.top}" x2="${x.toFixed(1)}" y2="${(H-m.bottom).toFixed(1)}" stroke="var(--ink-muted)" stroke-width="0.7" stroke-dasharray="${d}" opacity="${o}"/>`;
+    // Only draw text labels if enough horizontal space from already-placed labels
+    if(labelSlots.every(lx=>Math.abs(lx-x)>=minXGap)){
+      labelSlots.push(x);
+      vSvg+=`<text x="${x.toFixed(1)}" y="${(H-m.bottom+13).toFixed(1)}" class="tick-label" text-anchor="middle">${fmt(p,0)}</text>`;
+      vSvg+=`<text x="${x.toFixed(1)}" y="${(H-m.bottom+25).toFixed(1)}" class="tick-label" text-anchor="middle" style="font-size:8px;fill:var(--ink-muted)">${l}</text>`;
+    }
+  }
+
+  const cpx=px(s.price);
+  let cpSvg='';
+  if(cpx>m.left&&cpx<W-m.right){
+    cpSvg=`<line x1="${cpx.toFixed(1)}" y1="${m.top}" x2="${cpx.toFixed(1)}" y2="${(H-m.bottom).toFixed(1)}" stroke="var(--accent)" stroke-width="2" stroke-dasharray="4,2" opacity="0.7"/>`;
+    cpSvg+=`<text x="${cpx.toFixed(1)}" y="${(m.top-6).toFixed(1)}" class="annotation" text-anchor="middle" fill="var(--accent)">Price: ${fmt(s.price,0)}</text>`;
+  }
+
+  svg.innerHTML=`${rSvg}<path d="${cp}" fill="none" stroke="var(--ink-light)" stroke-width="2" opacity="0.5"/>${gSvg}${vSvg}${cpSvg}${swSvg}<line x1="${m.left}" y1="${H-m.bottom}" x2="${W-m.right}" y2="${H-m.bottom}" stroke="var(--ink-muted)" stroke-width="1"/><line x1="${m.left}" y1="${m.top}" x2="${m.left}" y2="${H-m.bottom}" stroke="var(--ink-muted)" stroke-width="1"/><text x="${W/2}" y="${H-2}" class="axis-title" text-anchor="middle">Price (USDC/ETH)</text><text x="12" y="${H/2}" class="axis-title" text-anchor="middle" transform="rotate(-90,12,${H/2})">Fee (bps)</text>`;
+}
+
+function renderEvolutionCharts(){
+  const vis=allSteps.slice(0,currentStep+2);
+  if(vis.length<2){
+    ['impact-chart','decay-chart','fee-history-chart','price-chart'].forEach(id=>{
+      document.getElementById(id).innerHTML=`<text x="190" y="105" text-anchor="middle" class="axis-label" style="font-style:italic">Step through swaps to see evolution</text>`;
+    });
+    return;
+  }
+  renderBarChart('impact-chart',vis,s=>s.netPriceImpact,{neg:true,color:v=>v>=0?'var(--good)':'var(--bad)',f:v=>fmtSign(Math.round(v))});
+  renderBarChart('decay-chart',vis,s=>s.decayTimeRemaining,{neg:false,color:()=>'var(--accent)',f:v=>Math.round(v)+'s'});
+  renderBarChart('fee-history-chart',vis.map(s=>({...s,_v:s.avgFee/100})),s=>s._v,{neg:false,color:v=>v<=config.minFee*1.1?'var(--region1)':(v>=config.maxFee*0.9?'var(--region3)':'var(--region2)'),f:v=>fmt(v,1)});
+  renderLineChart('price-chart',vis);
+}
+
+function renderBarChart(id,steps,acc,o){
+  const svg=document.getElementById(id);
+  const W=380,H=200,m={top:20,right:15,bottom:30,left:50};
+  const pw=W-m.left-m.right,ph=H-m.top-m.bottom;
+  const vals=steps.map(acc);
+  let vMn=o.neg?Math.min(0,...vals):0,vMx=Math.max(1,...vals);
+  if(o.neg){const a=Math.max(Math.abs(vMn),vMx)*1.25;vMn=-a;vMx=a;}else{vMx*=1.25;}
+  const bW=Math.min(32,(pw-10)/steps.length-4);
+  const gap=(pw-bW*steps.length)/(steps.length+1);
+  const bx=i=>m.left+gap+i*(bW+gap);
+  const py=v=>m.top+ph-((v-vMn)/(vMx-vMn)*ph);
+  const zY=py(0);
+  let out='';
+  steps.forEach((s,i)=>{
+    const v=acc(s),x=bx(i),y=v>=0?py(v):zY,h=Math.abs(py(v)-zY);
+    out+=`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bW}" height="${Math.max(1,h).toFixed(1)}" rx="3" fill="${o.color(v)}" opacity="0.7"/>`;
+    out+=`<text x="${(x+bW/2).toFixed(1)}" y="${(v>=0?y-4:y+h+12).toFixed(1)}" class="tick-label" text-anchor="middle" style="font-size:9px">${o.f(v)}</text>`;
+    out+=`<text x="${(x+bW/2).toFixed(1)}" y="${(H-m.bottom+14).toFixed(1)}" class="tick-label" text-anchor="middle" style="font-size:9px">${s.type==='init'?'Init':'#'+(s.index+1)}</text>`;
+  });
+  let zL=o.neg?`<line x1="${m.left}" y1="${zY.toFixed(1)}" x2="${W-m.right}" y2="${zY.toFixed(1)}" stroke="var(--ink-muted)" stroke-width="0.7" opacity="0.4"/>`:'';
+  svg.innerHTML=`${zL}<line x1="${m.left}" y1="${H-m.bottom}" x2="${W-m.right}" y2="${H-m.bottom}" stroke="var(--ink-muted)" stroke-width="0.5"/><line x1="${m.left}" y1="${m.top}" x2="${m.left}" y2="${H-m.bottom}" stroke="var(--ink-muted)" stroke-width="0.5"/>${out}`;
+}
+
+function renderLineChart(id,steps){
+  const svg=document.getElementById(id);
+  const W=380,H=200,m={top:20,right:15,bottom:30,left:50};
+  const pw=W-m.left-m.right,ph=H-m.top-m.bottom;
+  const pr=steps.map(s=>s.price),zi=steps.map(s=>s.zeroPriceImpactPrice);
+  let vMn=Math.min(...pr,...zi)*0.995,vMx=Math.max(...pr,...zi)*1.005;
+  if(vMx===vMn){vMn-=1;vMx+=1;}
+  const bx=i=>m.left+(i/(steps.length-1||1))*pw;
+  const py=v=>m.top+ph-((v-vMn)/(vMx-vMn)*ph);
+  let pP='',zP='',dots='';
+  steps.forEach((s,i)=>{
+    const x=bx(i);
+    pP+=(i===0?'M':'L')+x.toFixed(1)+','+py(s.price).toFixed(1);
+    zP+=(i===0?'M':'L')+x.toFixed(1)+','+py(s.zeroPriceImpactPrice).toFixed(1);
+    dots+=`<circle cx="${x.toFixed(1)}" cy="${py(s.price).toFixed(1)}" r="4" fill="var(--accent)"/>`;
+    dots+=`<circle cx="${x.toFixed(1)}" cy="${py(s.zeroPriceImpactPrice).toFixed(1)}" r="3" fill="var(--good)" opacity="0.7"/>`;
+    dots+=`<text x="${x.toFixed(1)}" y="${(H-m.bottom+14).toFixed(1)}" class="tick-label" text-anchor="middle" style="font-size:9px">${s.type==='init'?'Init':'#'+(s.index+1)}</text>`;
+  });
+  let yT='';
+  for(let i=0;i<=4;i++){const v=vMn+(vMx-vMn)*i/4,y=py(v);yT+=`<text x="${m.left-5}" y="${(y+3).toFixed(1)}" class="tick-label" text-anchor="end">${fmt(v,0)}</text><line x1="${m.left}" y1="${y.toFixed(1)}" x2="${W-m.right}" y2="${y.toFixed(1)}" class="grid-line"/>`;}
+  svg.innerHTML=`${yT}<path d="${zP}" fill="none" stroke="var(--good)" stroke-width="2" stroke-dasharray="5,3" opacity="0.6"/><path d="${pP}" fill="none" stroke="var(--accent)" stroke-width="2"/>${dots}<line x1="${m.left}" y1="${H-m.bottom}" x2="${W-m.right}" y2="${H-m.bottom}" stroke="var(--ink-muted)" stroke-width="0.5"/><line x1="${m.left}" y1="${m.top}" x2="${m.left}" y2="${H-m.bottom}" stroke="var(--ink-muted)" stroke-width="0.5"/><line x1="${W-m.right-120}" y1="${m.top+5}" x2="${W-m.right-100}" y2="${m.top+5}" stroke="var(--accent)" stroke-width="2"/><text x="${W-m.right-96}" y="${m.top+9}" class="tick-label" style="font-size:9px">Price</text><line x1="${W-m.right-120}" y1="${m.top+18}" x2="${W-m.right-100}" y2="${m.top+18}" stroke="var(--good)" stroke-width="2" stroke-dasharray="4,2"/><text x="${W-m.right-96}" y="${m.top+22}" class="tick-label" style="font-size:9px">Zero-Impact</text>`;
+}
+
+function renderComputation(){
+  const comp=document.getElementById('computation');
+  const s=allSteps[currentStep+1];
+  if(s.type==='init'){
+    comp.innerHTML=`<h3>Computation Detail</h3><div class="initial-msg"><p>Pool initialized at price <strong>${fmt(config.initialPrice,2)}</strong>.</p><p>No trading pressure yet. All variables at zero.</p><p>Click <strong>Next &rarr;</strong> to execute the first swap.</p></div>`;
+    return;
+  }
+  const dL=s.isWait?'Wait (no trade)':(s.isBuy?'BUY':'SELL');
+  const dC=s.isWait?'wait':(s.isBuy?'buy':'sell');
+  const pv=allSteps[currentStep];
+  const pNI=Math.round(pv.netPriceImpact),pDR=Math.round(pv.decayTimeRemaining);
+  const cL={0:['No change','case1'],1:['Final=0 → timer=0','case1'],2:['Initial=0 → timer=max','case2'],3:['Sign flipped → timer=max','case3'],4:['Same sign → scale proportionally','case4']};
+  const [cLabel,cClass]=cL[s.decayTimerCase]||['—','case1'];
+  let segD='';
+  if(s.feeSegments.length===0) segD='<em>No trade executed</em>';
+  else for(const seg of s.feeSegments) segD+=`<div style="margin:0.15rem 0"><span class="tag region${seg.region}">Region ${seg.region}</span> ${fmt(seg.from,1)} &rarr; ${fmt(seg.to,1)}: <strong>${fmtPpm(seg.fee)}</strong></div>`;
+  let decF='';
+  if(s.timeDelta>0&&pDR>0&&s.timeDelta<pDR) decF=`<div class="formula">netImpact = ${pNI} &times; (${pDR} - ${s.timeDelta}) / ${pDR} = ${fmtSign(Math.round(s.preSwapNetImpact))}</div><div class="formula">decayRemaining = ${pDR} - ${s.timeDelta} = ${Math.round(s.preSwapDecayRemaining)}s</div><div class="result">Decayed ${fmt((1-Math.abs(s.preSwapNetImpact)/(Math.abs(pNI)||1))*100,0)}% of pressure.</div>`;
+  else if(s.timeDelta>=pDR&&pDR>0) decF=`<div class="formula">timeElapsed (${s.timeDelta}s) &ge; decayRemaining (${pDR}s)</div><div class="result"><strong>Fully decayed!</strong> All pressure forgotten.</div>`;
+  else decF=`<div class="result">${pDR===0?'No existing pressure to decay.':'No time elapsed.'}</div>`;
+  let impR='';
+  if(s.isWait) impR=`<div class="result">No trade &rarr; impact unchanged at <strong>${fmtSign(Math.round(s.finalNetPriceImpact))} ppm</strong></div>`;
+  else{
+    let mg='Impact increased &mdash; pushed further from equilibrium.';
+    if(Math.abs(s.finalNetPriceImpact)<1) mg='Impact returned to zero &mdash; perfectly balanced.';
+    else if((s.preSwapNetImpact>0&&s.finalNetPriceImpact<0)||(s.preSwapNetImpact<0&&s.finalNetPriceImpact>0)) mg='<strong>Sign flipped!</strong> Trade overshot past equilibrium.';
+    else if(Math.abs(s.finalNetPriceImpact)<Math.abs(s.preSwapNetImpact)) mg='Impact reduced &mdash; trade moved toward equilibrium.';
+    impR=`<div class="formula">final = (${fmt(s.endPrice,2)} - ${fmt(s.zeroPriceImpactPrice,2)}) &times; 1e6 / ${fmt(s.zeroPriceImpactPrice,2)} = <strong>${fmtSign(Math.round(s.finalNetPriceImpact))} ppm</strong></div><div class="result">${mg}</div>`;
+  }
+  comp.innerHTML=`
+    <h3>Swap #${s.index+1}: <span class="direction ${dC}" style="font-family:var(--font-mono)">${dL}</span> <span class="trade-type ${s.tradeType}">${s.tradeType==='arb'?'ARB':(s.tradeType==='retail'?'RETAIL':'WAIT')}</span> ${s.isWait?'':fmt(s.startPrice,0)+' &rarr; '+fmt(s.endPrice,0)} ${s.timeDelta>0?`<span style="color:var(--ink-muted);font-size:0.8rem">(+${s.timeDelta}s)</span>`:''}</h3>
+    <div class="comp-step ${s.timeDelta>0?'highlight':''}"><h4>Step A: Decay Existing Pressure</h4>${decF}</div>
+    <div class="comp-step highlight"><h4>Step B: Zero-Impact Price</h4><div class="formula">zeroIP = ${fmt(s.startPrice,2)} &times; 1e6 / (1e6 + ${fmtSign(Math.round(s.preSwapNetImpact))}) = <strong>${fmt(s.zeroPriceImpactPrice,2)}</strong></div><div class="result">${Math.abs(s.preSwapNetImpact)<1?'No pressure &rarr; fair value equals current price.':(s.preSwapNetImpact>0?'Fair value <strong>below</strong> current price (buyers pushed up).':'Fair value <strong>above</strong> current price (sellers pushed down).')}</div></div>
+    <div class="comp-step"><h4>Step C: Kink Prices</h4><div class="formula">minKinkDist = ${config.minFee}bps &times; ${config.divFactor} = ${(config.minFee*config.divFactor/100).toFixed(1)}%&emsp;maxKinkDist = ${config.maxFee}bps &times; ${config.divFactor} = ${(config.maxFee*config.divFactor/100).toFixed(1)}%</div><div class="result">Buy: minKink=<strong>${fmt(s.minFeeKinkBuy,1)}</strong>, maxKink=<strong>${fmt(s.maxFeeKinkBuy,1)}</strong> &middot; Sell: minKink=<strong>${fmt(s.minFeeKinkSell,1)}</strong>, maxKink=<strong>${fmt(s.maxFeeKinkSell,1)}</strong></div></div>
+    <div class="comp-step highlight"><h4>Step D: Fee Regions Crossed</h4>${segD}${s.feeSegments.length>0?`<div class="result" style="margin-top:0.2rem">Weighted avg: <strong>${fmtPpm(s.avgFee)}</strong></div>`:''}</div>
+    <div class="comp-step"><h4>Step E: New Net Price Impact</h4>${impR}</div>
+    <div class="comp-step"><h4>Step F: Decay Timer Update</h4><div class="result"><span class="tag ${cClass}">Case ${s.decayTimerCase}</span> ${cLabel}</div>${s.decayTimerCase===4?`<div class="formula">newTimer = ${Math.round(s.preSwapDecayRemaining)} &times; |${Math.round(s.finalNetPriceImpact)}| / |${Math.round(s.preSwapNetImpact)}| = ${s.decayTimeRemaining}s</div>`:''}
+    <div class="result">Decay timer: <strong>${Math.round(s.decayTimeRemaining)}s</strong></div></div>`;
+}
+
+function render(){
+  renderSwapList();renderMetrics();renderFeeLandscape();renderComputation();renderEvolutionCharts();
+  document.getElementById('btn-prev').disabled=currentStep<0;
+  document.getElementById('btn-next').disabled=currentStep>=swaps.length-1;
+}
+
+/* ════════════════════════════════════════════════
+   EVENTS
+   ════════════════════════════════════════════════ */
+document.getElementById('btn-next').addEventListener('click',()=>{if(currentStep<swaps.length-1){currentStep++;render();}});
+document.getElementById('btn-prev').addEventListener('click',()=>{if(currentStep>=0){currentStep--;render();}});
+document.getElementById('btn-reset').addEventListener('click',()=>{currentStep=-1;render();});
+
+['minFee','maxFee','divFactor','maxDecayTime','initialPrice'].forEach(id=>{
+  document.getElementById(id).addEventListener('change',e=>{
+    config[id]=parseFloat(e.target.value);
+    if(id==='initialPrice'){
+      for(let i=0;i<swaps.length;i++){
+        const p=i===0?config.initialPrice:swaps[i-1].endPrice;
+        if(swaps[i].label.toLowerCase().includes('wait')) swaps[i].endPrice=p;
+      }
+    }
+    computeAllSteps();render();
+  });
+});
+
+document.addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT')return;
+  if(e.key==='ArrowRight'||e.key===' '){e.preventDefault();if(currentStep<swaps.length-1){currentStep++;render();}}
+  else if(e.key==='ArrowLeft'){e.preventDefault();if(currentStep>=0){currentStep--;render();}}
+  else if(e.key==='r'||e.key==='R'){currentStep=-1;render();}
+});
+
+computeAllSteps();
+render();
+</script>
+</body>
+</html>
